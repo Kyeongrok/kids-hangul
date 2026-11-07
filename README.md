@@ -1,0 +1,31 @@
+# 키즈 한글
+
+YoutubeMp3 안드로이드 앱에서 분리한 아이용 따라 쓰기 공부 앱입니다. Android 10 이상, Kotlin + Jetpack Compose.
+
+- 한글 배우기 (가나다 따라 쓰기, 아이가 직접 넣은 낱말 쓰기 — 길게 누르면 지우기)
+- 숫자 공부 (1~20 따라 쓰기, 「십이 · 열둘」 두 가지로 읽어 주기)
+- 알파벳 (대문자·소문자 따라 쓰기, 영어로 읽어 주기)
+
+글자를 다 쓰면 소리로 읽어 주고(TTS), 뒤에서 오르골 동요가 작게 흐릅니다(♪ 단추로 끄고 켭니다).
+
+## 빌드
+
+```sh
+./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:testDebugUnitTest    # 한글 획 따라 쓰기 테스트
+```
+
+JDK 17이 필요합니다(GraalVM의 jlink로는 빌드가 실패하니 Corretto/Temurin 등을 쓰세요).
+릴리즈 서명은 환경변수 `ANDROID_KEYSTORE_FILE`, `ANDROID_KEYSTORE_PASS`(, `ANDROID_KEY_ALIAS`, 기본 `kidshangul`)로 넘깁니다.
+
+## 릴리즈
+
+`v1.0.0`처럼 `v`로 시작하는 태그를 올리면 GitHub Actions가 APK를 빌드해 [Releases](../../releases)에 `KidsHangul-v1.0.0.apk`로 올립니다.
+`main`에 올리면 빌드·테스트만 하고 APK는 실행 결과의 아티팩트로 남깁니다.
+앱은 `Kyeongrok/kids-hangul` 저장소의 최신 릴리즈를 보고 새 버전을 알려 줍니다.
+
+```sh
+git tag v1.0.0 && git push origin v1.0.0
+```
+
+폰에서 지우지 않고 업데이트하려면 저장소 Secrets에 `ANDROID_KEYSTORE_B64`(키스토어 base64), `ANDROID_KEYSTORE_PASS`, (선택) `ANDROID_KEY_ALIAS`를 넣어 늘 같은 키로 서명해야 합니다.
