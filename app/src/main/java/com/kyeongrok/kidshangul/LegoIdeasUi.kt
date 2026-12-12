@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,7 +94,7 @@ fun LegoIdeasView(list: LegoList, onBack: () -> Unit) {
                 }
                 item {
                     Text(
-                        "세트 정보: Rebrickable (rebrickable.com). 세트를 누르면 조립 설명서를 볼 수 있는 페이지가 열려요.",
+                        "세트 정보: Rebrickable (rebrickable.com). 「설명서 보기」는 LEGO 공식 조립 설명서(PDF로 받기)를 열어요. 세트를 누르면 Rebrickable 페이지가 열려요.",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -104,6 +105,7 @@ fun LegoIdeasView(list: LegoList, onBack: () -> Unit) {
 
 @Composable
 private fun IdeaCard(idea: LegoIdea, onClick: () -> Unit) {
+    val context = LocalContext.current
     ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             SetPicture(idea.set.imageUrl, idea.set.name)
@@ -117,6 +119,11 @@ private fun IdeaCard(idea: LegoIdea, onClick: () -> Unit) {
                     style = MaterialTheme.typography.labelLarge,
                     color = if (idea.missing == 0) MaterialTheme.colorScheme.primary else Color.Unspecified,
                 )
+                idea.set.instructionsUrl?.let { url ->
+                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) {
+                        Text("📖 설명서 보기")
+                    }
+                }
             }
         }
     }

@@ -63,7 +63,7 @@ private val STUDY_ENTRIES = listOf(
     StudyEntry("한글 배우기", AppIcons.Hangul, Screen.Hangul),
     StudyEntry("숫자 공부", AppIcons.Numbers, Screen.Numbers),
     StudyEntry("알파벳", AppIcons.Alphabet, Screen.Alphabet),
-    StudyEntry("레고 찾기", AppIcons.Lego, Screen.Lego),
+    StudyEntry("내 레고", AppIcons.Lego, Screen.Lego),
 )
 
 class MainActivity : ComponentActivity() {

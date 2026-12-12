@@ -20,6 +20,11 @@ class LegoSet(
     val pieces = counts.sum()
     val imageUrl get() = "https://cdn.rebrickable.com/media/sets/$num.jpg"
     val pageUrl get() = "https://rebrickable.com/sets/$num/"
+
+    /** LEGO 공식 조립 설명서 페이지. 번호가 숫자인 정식 세트만 있다(판촉 세트 등은 없음). */
+    val instructionsUrl: String?
+        get() = num.substringBefore('-').takeIf { it.all(Char::isDigit) }
+            ?.let { "https://www.lego.com/service/building-instructions/$it" }
 }
 
 /** 부품 번호표의 한 부품. [sets]는 이 부품이 들어간 세트 수, [commonColor]는 가장 흔한 색 번호. */

@@ -29,7 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
@@ -71,11 +75,11 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
-/** 펼쳐 놓은 여러 개를 세기, 부품 하나를 알아보기, 담아 둔 목록. */
+/** 담아 둔 목록(처음 화면), 펼쳐 놓은 여러 개를 세기, 부품 하나를 알아보기. */
 private enum class LegoMode(val label: String, val guide: String) {
+    Collection("내 레고", "알아본 부품을 담아 두는 곳이에요."),
     Many("여러 개 세기", "하얀 종이 위에 부품을 서로 떨어뜨려 펼쳐 놓고 위에서 찍으면 어떤 부품이 몇 개인지 세어 줘요."),
     One("하나 알아보기", "레고 부품 하나를 가까이 찍으면 어떤 부품인지 알려 줘요."),
-    Collection("목록", "알아본 부품을 담아 두는 곳이에요."),
 }
 
 private sealed interface LegoResult {
@@ -95,8 +99,9 @@ fun LegoScreen(onBack: () -> Unit) {
     var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var result by remember { mutableStateOf<LegoResult?>(null) }
-    // 가진 부품 목록을 만드는 데는 여러 개를 한 번에 세는 쪽이 편해서 이것부터 연다.
-    var mode by rememberSaveable { mutableStateOf(LegoMode.Many) }
+    // 목록 보기가 주된 일이라 목록부터 연다. 사진으로 알아보기는 위 「📷 알아보기」 메뉴에서 연다.
+    var mode by rememberSaveable { mutableStateOf(LegoMode.Collection) }
+    var menuOpen by remember { mutableStateOf(false) }
     val busy = result is LegoResult.Loading
     var lists by remember { mutableStateOf(LegoLists.load(context)) }
     // 목록에 담으려고 고른 부품들. null이 아니면 「목록에 추가」 창을 띄운다.
@@ -183,31 +188,52 @@ fun LegoScreen(onBack: () -> Unit) {
         }
     }
 
+    fun switchTo(entry: LegoMode) {
+        if (mode == entry || busy) return
+        // 하나·여러 개를 바꾸면 앞의 결과는 다른 방식의 것이라 지운다. 목록을 보고 돌아오면 그대로 둔다.
+        if (entry != LegoMode.Collection && mode != LegoMode.Collection) result = null
+        mode = entry
+    }
+    // 알아보기 화면에서 뒤로 가면 목록으로 돌아온다.
+    BackHandler(enabled = mode != LegoMode.Collection && !busy) { mode = LegoMode.Collection }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "뒤로")
+            IconButton(onClick = { if (mode == LegoMode.Collection) onBack() else switchTo(LegoMode.Collection) }) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (mode == LegoMode.Collection) "뒤로" else "내 레고로")
             }
-            Text("레고 찾기", style = MaterialTheme.typography.titleLarge)
+            Text(
+                if (mode == LegoMode.Collection) "내 레고" else "부품 알아보기",
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            if (mode == LegoMode.Collection) {
+                Box {
+                    FilledTonalButton(onClick = { menuOpen = true }) { Text("📷 알아보기") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        listOf(LegoMode.Many, LegoMode.One).forEach { entry ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(entry.label, style = MaterialTheme.typography.titleMedium)
+                                        Text(entry.guide, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    switchTo(entry)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
-        // 좁은 폰에서도 세 단추가 다 보이게 옆으로 밀 수 있게 한다.
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            LegoMode.entries.forEach { entry ->
-                FilterChip(
-                    selected = mode == entry,
-                    onClick = {
-                        if (mode == entry || busy) return@FilterChip
-                        // 하나·여러 개를 바꾸면 앞의 결과는 다른 방식의 것이라 지운다. 목록을 보고 돌아오면 그대로 둔다.
-                        if (entry != LegoMode.Collection && mode != LegoMode.Collection) result = null
-                        mode = entry
-                    },
-                    label = {
-                        Text(if (entry == LegoMode.Collection && lists.isNotEmpty()) "${entry.label} ${lists.size}" else entry.label)
-                    },
-                )
+        if (mode != LegoMode.Collection) {
+            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(LegoMode.Many, LegoMode.One).forEach { entry ->
+                    FilterChip(selected = mode == entry, onClick = { switchTo(entry) }, label = { Text(entry.label) })
+                }
             }
         }
         if (mode == LegoMode.Collection) {

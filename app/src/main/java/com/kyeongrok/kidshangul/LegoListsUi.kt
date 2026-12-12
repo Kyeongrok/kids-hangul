@@ -208,7 +208,7 @@ fun LegoListsTab(
             Text("새 목록 만들기", Modifier.padding(start = 8.dp))
         }
         if (lists.isEmpty()) {
-            Text("아직 목록이 없어요. 사진을 찍어 알아본 부품을 누르면 목록을 만들어 담을 수 있어요.", style = MaterialTheme.typography.titleMedium)
+            Text("아직 목록이 없어요. 「새 목록 만들기」로 목록을 만들어 부품을 찾아 넣거나, 위 「📷 알아보기」로 사진을 찍어 알아본 부품을 담아 보세요.", style = MaterialTheme.typography.titleMedium)
         }
         lists.forEach { list ->
             ElevatedCard(onClick = { openId = list.id }, modifier = Modifier.fillMaxWidth()) {
@@ -296,7 +296,7 @@ private fun ListDetail(
                 Text("부품 찾아서 넣기", Modifier.padding(start = 8.dp))
             }
             if (list.items.isEmpty()) {
-                Text("아직 담은 부품이 없어요. 「부품 찾아서 넣기」나 사진으로 알아본 부품을 눌러 담아 보세요.", style = MaterialTheme.typography.titleMedium)
+                Text("아직 담은 부품이 없어요. 「부품 찾아서 넣기」로 넣거나, 위 「📷 알아보기」로 사진을 찍어 담아 보세요.", style = MaterialTheme.typography.titleMedium)
             } else {
                 OutlinedTextField(
                     value = filter,
