@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
@@ -45,7 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -77,7 +75,7 @@ import java.util.Locale
 private enum class LegoMode(val label: String, val guide: String) {
     One("하나 알아보기", "레고 부품 하나를 가까이 찍으면 어떤 부품인지 알려 줘요."),
     Many("여러 개 세기", "하얀 종이 위에 부품을 서로 떨어뜨려 펼쳐 놓고 위에서 찍으면 어떤 부품이 몇 개인지 세어 줘요."),
-    Collection("내 목록", "알아본 부품을 담아 두는 곳이에요."),
+    Collection("목록", "알아본 부품을 담아 두는 곳이에요."),
 }
 
 private sealed interface LegoResult {
@@ -99,7 +97,9 @@ fun LegoScreen(onBack: () -> Unit) {
     var result by remember { mutableStateOf<LegoResult?>(null) }
     var mode by rememberSaveable { mutableStateOf(LegoMode.One) }
     val busy = result is LegoResult.Loading
-    var collection by remember { mutableStateOf(LegoCollection.load(context)) }
+    var lists by remember { mutableStateOf(LegoLists.load(context)) }
+    // 목록에 담으려고 고른 부품들. null이 아니면 「목록에 추가」 창을 띄운다.
+    var picking by remember { mutableStateOf<List<LegoItem>?>(null) }
 
     val speech = remember { arrayOfNulls<TextToSpeech>(1) }
     DisposableEffect(Unit) {
@@ -117,12 +117,23 @@ fun LegoScreen(onBack: () -> Unit) {
         speech[0]?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lego")
     }
 
-    fun addToCollection(items: List<LegoItem>) {
+    fun addToList(list: LegoList, items: List<LegoItem>) {
+        picking = null
         if (items.isEmpty()) return
-        collection = LegoCollection.add(context, items)
+        lists = LegoLists.add(context, list.id, items)
         val count = items.sumOf { it.count }
-        say("${count}개를 내 목록에 담았어요.")
-        Toast.makeText(context, "내 목록에 ${count}개 담았어요", Toast.LENGTH_SHORT).show()
+        say("${list.name}에 ${count}개 담았어요.")
+        Toast.makeText(context, "「${list.name}」에 ${count}개 담았어요", Toast.LENGTH_SHORT).show()
+    }
+
+    fun createList(name: String): LegoList {
+        val (list, all) = LegoLists.create(context, name)
+        lists = all
+        return list
+    }
+
+    picking?.let { items ->
+        AddToListSheet(items, lists, onAdd = ::addToList, onCreate = ::createList, onDismiss = { picking = null })
     }
 
     fun recognize(uri: Uri) {
@@ -193,13 +204,19 @@ fun LegoScreen(onBack: () -> Unit) {
                         mode = entry
                     },
                     label = {
-                        Text(if (entry == LegoMode.Collection) "${entry.label} ${collection.sumOf { it.count }}" else entry.label)
+                        Text(if (entry == LegoMode.Collection && lists.isNotEmpty()) "${entry.label} ${lists.size}" else entry.label)
                     },
                 )
             }
         }
         if (mode == LegoMode.Collection) {
-            CollectionList(collection, onCount = { item, count -> collection = LegoCollection.setCount(context, item, count) })
+            LegoListsTab(
+                lists,
+                onCreate = { createList(it) },
+                onRename = { list, name -> lists = LegoLists.rename(context, list.id, name) },
+                onDelete = { lists = LegoLists.delete(context, it.id) },
+                onCount = { list, item, count -> lists = LegoLists.setCount(context, list.id, item, count) },
+            )
             return@Column
         }
         Column(
@@ -226,9 +243,9 @@ fun LegoScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                is LegoResult.Tally -> TallyResult(current.tally, onSpeak = { say(spokenTally(current.tally)) }, onAdd = ::addToCollection)
+                is LegoResult.Tally -> TallyResult(current.tally, onSpeak = { say(spokenTally(current.tally)) }, onPick = { picking = it })
                 is LegoResult.Failed -> Text(current.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
-                is LegoResult.Parts -> PartsResult(current.guess, onAdd = { addToCollection(listOf(it)) })
+                is LegoResult.Parts -> PartsResult(current.guess, onPick = { picking = listOf(it) })
             }
         }
     }
@@ -271,15 +288,21 @@ private fun PhotoPreview(uri: Uri, boxes: List<FloatArray>) {
 }
 
 @Composable
-private fun PartsResult(guess: LegoGuess, onAdd: (LegoItem) -> Unit) {
+private fun PartsResult(guess: LegoGuess, onPick: (LegoItem) -> Unit) {
     if (guess.parts.isEmpty()) {
         Text("잘 모르겠어요. 부품 하나만 밝은 곳에서 가까이 찍어 볼까요?", style = MaterialTheme.typography.titleMedium)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-        guess.color?.let { ColorLabel(it) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("맞는 부품을 누르면 목록에 담아요", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            guess.color?.let { ColorLabel(it) }
+        }
         guess.parts.forEachIndexed { index, part ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
+            ElevatedCard(
+                onClick = { onPick(LegoItem(part.id, part.name, part.imageUrl, guess.color, 1)) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     PartPicture(part.imageUrl, part.name)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -291,8 +314,7 @@ private fun PartsResult(guess: LegoGuess, onAdd: (LegoItem) -> Unit) {
                         Text(part.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("부품 번호 ${part.id} · ${(part.score * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
                     }
-                    // 아이가 맞는 후보를 골라 담는다.
-                    Button(onClick = { onAdd(LegoItem(part.id, part.name, part.imageUrl, guess.color, 1)) }) { Text("담기") }
+                    Icon(Icons.Filled.Add, contentDescription = "목록에 추가", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }
@@ -300,29 +322,32 @@ private fun PartsResult(guess: LegoGuess, onAdd: (LegoItem) -> Unit) {
 }
 
 @Composable
-private fun TallyResult(tally: LegoTally, onSpeak: () -> Unit, onAdd: (List<LegoItem>) -> Unit) {
+private fun TallyResult(tally: LegoTally, onSpeak: () -> Unit, onPick: (List<LegoItem>) -> Unit) {
     if (tally.rows.isEmpty()) {
         Text("부품을 찾지 못했어요. 하얀 종이 위에 부품을 서로 떨어뜨려 놓고 위에서 찍어 볼까요?", style = MaterialTheme.typography.titleMedium)
         return
     }
-    // 처음에는 무슨 부품인지 아는 줄을 모두 골라 둔다. 모르는 부품은 담을 수 없다.
-    val selected = remember(tally) {
-        mutableStateListOf<Int>().apply { addAll(tally.rows.indices.filter { tally.rows[it].part != null }) }
-    }
+    // 무슨 부품인지 모르는 줄은 목록에 담을 수 없다.
+    val known = tally.rows.mapNotNull { row -> row.part?.let { LegoItem(it.id, it.name, it.imageUrl, row.color, row.count) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("모두 ${tally.total}개", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = onSpeak) { Text("🔊 듣기") }
         }
-        tally.rows.forEachIndexed { index, row ->
+        if (known.isNotEmpty()) {
+            Button(onClick = { onPick(known) }, modifier = Modifier.fillMaxWidth()) {
+                Text("아는 부품 ${known.sumOf { it.count }}개 모두 목록에 추가")
+            }
+            Text("하나씩 담으려면 줄을 누르세요", style = MaterialTheme.typography.bodyMedium)
+        }
+        tally.rows.forEach { row ->
             val part = row.part
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = index in selected,
-                        onCheckedChange = { checked -> if (checked) selected.add(index) else selected.remove(index) },
-                        enabled = part != null,
-                    )
+            ElevatedCard(
+                onClick = { if (part != null) onPick(listOf(LegoItem(part.id, part.name, part.imageUrl, row.color, row.count))) },
+                enabled = part != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     PartPicture(part?.imageUrl.orEmpty(), part?.name)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
                         ColorLabel(row.color)
@@ -333,61 +358,11 @@ private fun TallyResult(tally: LegoTally, onSpeak: () -> Unit, onAdd: (List<Lego
                 }
             }
         }
-        val picked = selected.sorted().mapNotNull { index ->
-            val row = tally.rows[index]
-            row.part?.let { LegoItem(it.id, it.name, it.imageUrl, row.color, row.count) }
-        }
-        Button(
-            onClick = {
-                onAdd(picked)
-                selected.clear()
-            },
-            enabled = picked.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("고른 ${picked.sumOf { it.count }}개 내 목록에 담기") }
-    }
-}
-
-/** 담아 둔 부품들. 개수를 고칠 수 있고 0이 되면 목록에서 빠진다. */
-@Composable
-private fun CollectionList(items: List<LegoItem>, onCount: (LegoItem, Int) -> Unit) {
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (items.isEmpty()) {
-            Text("아직 담은 부품이 없어요. 사진을 찍어 알아본 뒤 「담기」를 눌러 보세요.", style = MaterialTheme.typography.titleMedium)
-            return@Column
-        }
-        Text(
-            "모두 ${items.sumOf { it.count }}개 · ${items.size}가지",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        items.forEach { item ->
-            ElevatedCard(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PartPicture(item.imageUrl, item.name)
-                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        item.color?.let { ColorLabel(it) }
-                        Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("부품 번호 ${item.id}", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    IconButton(onClick = { onCount(item, item.count - 1) }) {
-                        Text("−", style = MaterialTheme.typography.headlineSmall)
-                    }
-                    Text("${item.count}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    IconButton(onClick = { onCount(item, item.count + 1) }) {
-                        Icon(Icons.Filled.Add, contentDescription = "하나 더")
-                    }
-                }
-            }
-        }
     }
 }
 
 @Composable
-private fun PartPicture(url: String, name: String?) {
+internal fun PartPicture(url: String, name: String?) {
     val picture by produceState<Bitmap?>(null, url) {
         value = if (url.isBlank()) null else LegoRecognizer.loadPicture(url)
     }
@@ -398,7 +373,7 @@ private fun PartPicture(url: String, name: String?) {
 }
 
 @Composable
-private fun ColorLabel(color: String) {
+internal fun ColorLabel(color: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(16.dp).clip(CircleShape).background(Color(LegoColors.swatch(color)))

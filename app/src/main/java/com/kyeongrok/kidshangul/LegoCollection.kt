@@ -3,43 +3,63 @@ package com.kyeongrok.kidshangul
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
-/** 내 목록에 담은 부품 한 줄. 같은 부품이라도 색이 다르면 따로 센다. */
+/** 목록에 담은 부품 한 줄. 같은 부품이라도 색이 다르면 따로 센다. */
 data class LegoItem(val id: String, val name: String, val imageUrl: String, val color: String?, val count: Int) {
     fun sameKind(other: LegoItem) = id == other.id && color == other.color
 }
 
-/** 아이가 모은 레고 부품 목록. 이 기기에만 저장한다. */
-object LegoCollection {
-    private const val PREFS = "legoCollection"
-    private const val KEY = "items"
+/** 음악 앱의 플레이리스트처럼 이름을 붙여 부품을 모아 두는 목록. */
+data class LegoList(val id: String, val name: String, val items: List<LegoItem>) {
+    val total get() = items.sumOf { it.count }
+}
 
-    fun load(context: Context): List<LegoItem> {
-        val text = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(text)
-            List(array.length()) { array.getJSONObject(it) }.map {
-                LegoItem(
-                    id = it.getString("id"),
-                    name = it.optString("name"),
-                    imageUrl = it.optString("imageUrl"),
-                    color = if (it.isNull("color")) null else it.optString("color"),
-                    count = it.optInt("count", 1),
-                )
-            }
-        }.getOrDefault(emptyList())
+/** 아이가 만든 레고 부품 목록들. 이 기기에만 저장한다. */
+object LegoLists {
+    private const val PREFS = "legoCollection"
+    private const val KEY_LISTS = "lists"
+
+    /** 1.2.0의 하나뿐이던 「내 목록」. 처음 읽을 때 「내 레고」 목록으로 옮긴다. */
+    private const val KEY_OLD_ITEMS = "items"
+    const val FIRST_LIST_NAME = "내 레고"
+
+    fun load(context: Context): List<LegoList> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getString(KEY_LISTS, null)?.let { text ->
+            return runCatching { parseLists(JSONArray(text)) }.getOrDefault(emptyList())
+        }
+        val old = prefs.getString(KEY_OLD_ITEMS, null)
+            ?.let { runCatching { parseItems(JSONArray(it)) }.getOrNull() }
+            .orEmpty()
+        val lists = if (old.isEmpty()) emptyList() else listOf(LegoList(newId(), FIRST_LIST_NAME, old))
+        save(context, lists)
+        prefs.edit().remove(KEY_OLD_ITEMS).apply()
+        return lists
     }
 
-    /** 담고 나서의 목록을 돌려준다. */
-    fun add(context: Context, additions: List<LegoItem>): List<LegoItem> =
-        merge(load(context), additions).also { save(context, it) }
+    /** 새 목록을 맨 앞에 만든다. 만든 목록과 바뀐 전체를 돌려준다. */
+    fun create(context: Context, name: String): Pair<LegoList, List<LegoList>> {
+        val list = LegoList(newId(), name.trim().ifEmpty { FIRST_LIST_NAME }, emptyList())
+        val lists = listOf(list) + load(context)
+        save(context, lists)
+        return list to lists
+    }
+
+    fun rename(context: Context, listId: String, name: String): List<LegoList> =
+        update(context, listId) { it.copy(name = name.trim().ifEmpty { it.name }) }
+
+    fun delete(context: Context, listId: String): List<LegoList> =
+        load(context).filterNot { it.id == listId }.also { save(context, it) }
+
+    fun add(context: Context, listId: String, additions: List<LegoItem>): List<LegoList> =
+        update(context, listId) { it.copy(items = merge(it.items, additions)) }
 
     /** 개수를 바꾼다. 0개가 되면 목록에서 뺀다. */
-    fun setCount(context: Context, item: LegoItem, count: Int): List<LegoItem> {
-        val items = load(context).mapNotNull { if (it.sameKind(item)) it.copy(count = count).takeIf { count > 0 } else it }
-        save(context, items)
-        return items
-    }
+    fun setCount(context: Context, listId: String, item: LegoItem, count: Int): List<LegoList> =
+        update(context, listId) { list ->
+            list.copy(items = list.items.mapNotNull { if (it.sameKind(item)) it.copy(count = count).takeIf { count > 0 } else it })
+        }
 
     /** 이미 있는 부품·색이면 개수만 늘리고, 처음 보는 것은 맨 앞에 넣는다. */
     fun merge(items: List<LegoItem>, additions: List<LegoItem>): List<LegoItem> {
@@ -52,18 +72,41 @@ object LegoCollection {
         return result
     }
 
-    private fun save(context: Context, items: List<LegoItem>) {
+    private fun update(context: Context, listId: String, change: (LegoList) -> LegoList): List<LegoList> =
+        load(context).map { if (it.id == listId) change(it) else it }.also { save(context, it) }
+
+    private fun newId() = UUID.randomUUID().toString()
+
+    private fun parseLists(array: JSONArray): List<LegoList> = List(array.length()) { array.getJSONObject(it) }.map {
+        LegoList(it.getString("id"), it.optString("name"), parseItems(it.optJSONArray("items") ?: JSONArray()))
+    }
+
+    private fun parseItems(array: JSONArray): List<LegoItem> = List(array.length()) { array.getJSONObject(it) }.map {
+        LegoItem(
+            id = it.getString("id"),
+            name = it.optString("name"),
+            imageUrl = it.optString("imageUrl"),
+            color = if (it.isNull("color")) null else it.optString("color"),
+            count = it.optInt("count", 1),
+        )
+    }
+
+    private fun save(context: Context, lists: List<LegoList>) {
         val array = JSONArray()
-        items.forEach {
-            array.put(
-                JSONObject()
-                    .put("id", it.id)
-                    .put("name", it.name)
-                    .put("imageUrl", it.imageUrl)
-                    .put("color", it.color ?: JSONObject.NULL)
-                    .put("count", it.count)
-            )
+        lists.forEach { list ->
+            val items = JSONArray()
+            list.items.forEach {
+                items.put(
+                    JSONObject()
+                        .put("id", it.id)
+                        .put("name", it.name)
+                        .put("imageUrl", it.imageUrl)
+                        .put("color", it.color ?: JSONObject.NULL)
+                        .put("count", it.count)
+                )
+            }
+            array.put(JSONObject().put("id", list.id).put("name", list.name).put("items", items))
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, array.toString()).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LISTS, array.toString()).apply()
     }
 }

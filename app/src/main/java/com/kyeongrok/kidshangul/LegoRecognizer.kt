@@ -72,10 +72,15 @@ object LegoRecognizer {
     suspend fun findParts(context: Context, uri: Uri): LegoGuess {
         val bitmap = loadBitmap(context, uri)
         try {
+            val (parts, box) = search(toJpeg(bitmap), 3)
+            // Brickognize가 본 자리와 가장 많이 겹치는 덩어리의 색을 쓴다. 자리를 모르면 가장 큰 덩어리다.
             val color = withContext(Dispatchers.Default) {
-                segment(bitmap).maxByOrNull { it.width * it.height }?.let { LegoColors.name(it.color) }
+                val pieces = segment(bitmap)
+                val piece = if (box == null) pieces.maxByOrNull { it.width * it.height }
+                else pieces.maxByOrNull { overlap(it, box, bitmap.width, bitmap.height) }?.takeIf { overlap(it, box, bitmap.width, bitmap.height) > 0f }
+                piece?.let { LegoColors.name(it.color) }
             }
-            return LegoGuess(findParts(toJpeg(bitmap), 3), color)
+            return LegoGuess(parts, color)
         } finally {
             bitmap.recycle()
         }
@@ -155,7 +160,17 @@ object LegoRecognizer {
         return toJpeg(crop).also { if (crop !== photo) crop.recycle() }
     }
 
-    private suspend fun findParts(jpeg: ByteArray, topK: Int): List<LegoPart> = withContext(Dispatchers.IO) {
+    /** 부품 자리와 Brickognize가 본 자리(사진 비율 0~1)가 겹치는 넓이. */
+    private fun overlap(piece: PieceBox, box: FloatArray, width: Int, height: Int): Float {
+        val w = minOf(piece.right / width.toFloat(), box[2]) - maxOf(piece.left / width.toFloat(), box[0])
+        val h = minOf(piece.bottom / height.toFloat(), box[3]) - maxOf(piece.top / height.toFloat(), box[1])
+        return if (w > 0 && h > 0) w * h else 0f
+    }
+
+    private suspend fun findParts(jpeg: ByteArray, topK: Int): List<LegoPart> = search(jpeg, topK).first
+
+    /** 후보들과, Brickognize가 부품을 본 자리(사진 비율 left, top, right, bottom). */
+    private suspend fun search(jpeg: ByteArray, topK: Int): Pair<List<LegoPart>, FloatArray?> = withContext(Dispatchers.IO) {
         val boundary = "----KidsHangul${System.currentTimeMillis()}"
         val connection = URL("$BRICKOGNIZE_URL?top_k_items=$topK").openConnection() as HttpURLConnection
         connection.connectTimeout = 15_000
@@ -177,7 +192,17 @@ object LegoRecognizer {
             throw IllegalStateException("부품을 찾는 서버가 답하지 않았어요 (${connection.responseCode})")
         }
         val body = connection.inputStream.bufferedReader().use { it.readText() }
-        val items = JSONObject(body).optJSONArray("items") ?: return@withContext emptyList()
+        val json = JSONObject(body)
+        val box = json.optJSONObject("bounding_box")?.let {
+            val width = it.optDouble("image_width", 0.0)
+            val height = it.optDouble("image_height", 0.0)
+            if (width <= 0 || height <= 0) null
+            else floatArrayOf(
+                (it.optDouble("left") / width).toFloat(), (it.optDouble("upper") / height).toFloat(),
+                (it.optDouble("right") / width).toFloat(), (it.optDouble("lower") / height).toFloat(),
+            )
+        }
+        val items = json.optJSONArray("items") ?: return@withContext emptyList<LegoPart>() to box
         List(items.length()) { items.getJSONObject(it) }.map {
             LegoPart(
                 id = it.optString("id"),
@@ -185,7 +210,7 @@ object LegoRecognizer {
                 imageUrl = it.optString("img_url"),
                 score = it.optDouble("score", 0.0).toFloat(),
             )
-        }
+        } to box
     }
 
     /** 부품 그림을 받는다. 받지 못하면 그림 없이 이름만 보여 준다. */

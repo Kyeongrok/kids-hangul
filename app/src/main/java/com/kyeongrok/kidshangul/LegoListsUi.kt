@@ -1,0 +1,272 @@
+package com.kyeongrok.kidshangul
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+
+/**
+ * 음악 앱의 「플레이리스트에 추가」처럼 담을 목록을 고르는 아래 창.
+ * 부품이 하나면 개수를 고칠 수 있고, 새 목록을 만들면 바로 그 목록에 담는다.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddToListSheet(
+    items: List<LegoItem>,
+    lists: List<LegoList>,
+    onAdd: (LegoList, List<LegoItem>) -> Unit,
+    onCreate: (String) -> LegoList,
+    onDismiss: () -> Unit,
+) {
+    val single = items.singleOrNull()
+    var count by rememberSaveable { mutableIntStateOf(single?.count ?: 0) }
+    // 목록이 하나도 없으면 처음부터 새 목록 이름을 받는다.
+    var creating by rememberSaveable { mutableStateOf(lists.isEmpty()) }
+    var newName by rememberSaveable { mutableStateOf(if (lists.isEmpty()) LegoLists.FIRST_LIST_NAME else "") }
+    val toAdd = { if (single != null) listOf(single.copy(count = count)) else items }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("목록에 추가", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            if (single != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PartPicture(single.imageUrl, single.name)
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        single.color?.let { ColorLabel(it) }
+                        Text(single.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("부품 번호 ${single.id}", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                CountStepper(count, onChange = { count = it.coerceAtLeast(1) })
+            } else {
+                Text("${items.size}가지 · 모두 ${items.sumOf { it.count }}개", style = MaterialTheme.typography.titleMedium)
+            }
+            HorizontalDivider()
+
+            if (creating) {
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = { newName = it.take(20) },
+                    label = { Text("새 목록 이름") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = { onAdd(onCreate(newName), toAdd()) },
+                    enabled = newName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("만들고 담기") }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text("새 목록 만들기", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            lists.forEach { list ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onAdd(list, toAdd()) }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, Modifier.size(32.dp))
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(list.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${list.items.size}가지 · ${list.total}개", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountStepper(count: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("몇 개 담을까요?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        IconButton(onClick = { onChange(count - 1) }, enabled = count > 1) {
+            Text("−", style = MaterialTheme.typography.headlineSmall)
+        }
+        Text("$count", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        IconButton(onClick = { onChange(count + 1) }) {
+            Icon(Icons.Filled.Add, contentDescription = "하나 더")
+        }
+    }
+}
+
+/** 「목록」 탭. 목록들을 보여 주고, 누르면 그 목록의 부품을 연다. */
+@Composable
+fun LegoListsTab(
+    lists: List<LegoList>,
+    onCreate: (String) -> Unit,
+    onRename: (LegoList, String) -> Unit,
+    onDelete: (LegoList) -> Unit,
+    onCount: (LegoList, LegoItem, Int) -> Unit,
+) {
+    var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    val open = lists.find { it.id == openId }
+    if (open != null) {
+        BackHandler { openId = null }
+        ListDetail(
+            open,
+            onBack = { openId = null },
+            onRename = { onRename(open, it) },
+            onDelete = {
+                onDelete(open)
+                openId = null
+            },
+            onCount = { item, count -> onCount(open, item, count) },
+        )
+        return
+    }
+
+    var naming by rememberSaveable { mutableStateOf(false) }
+    if (naming) NameDialog("새 목록", "", onDone = { onCreate(it); naming = false }, onDismiss = { naming = false })
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutlinedButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Text("새 목록 만들기", Modifier.padding(start = 8.dp))
+        }
+        if (lists.isEmpty()) {
+            Text("아직 목록이 없어요. 사진을 찍어 알아본 부품을 누르면 목록을 만들어 담을 수 있어요.", style = MaterialTheme.typography.titleMedium)
+        }
+        lists.forEach { list ->
+            ElevatedCard(onClick = { openId = list.id }, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Filled.List, contentDescription = null, Modifier.size(36.dp))
+                    Column(Modifier.padding(start = 12.dp)) {
+                        Text(list.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("${list.items.size}가지 · ${list.total}개", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListDetail(
+    list: LegoList,
+    onBack: () -> Unit,
+    onRename: (String) -> Unit,
+    onDelete: () -> Unit,
+    onCount: (LegoItem, Int) -> Unit,
+) {
+    var renaming by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    if (renaming) NameDialog("이름 바꾸기", list.name, onDone = { onRename(it); renaming = false }, onDismiss = { renaming = false })
+    if (deleting) {
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text("목록 지우기") },
+            text = { Text("「${list.name}」 목록과 담긴 부품 ${list.total}개를 지울까요?") },
+            confirmButton = {
+                TextButton(onClick = { deleting = false; onDelete() }) { Text("지우기", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = false }) { Text("그만두기") } },
+        )
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "목록들로") }
+            Column(Modifier.weight(1f)) {
+                Text(list.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${list.items.size}가지 · 모두 ${list.total}개", style = MaterialTheme.typography.bodyMedium)
+            }
+            IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, contentDescription = "이름 바꾸기") }
+            IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, contentDescription = "목록 지우기") }
+        }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (list.items.isEmpty()) {
+                Text("아직 담은 부품이 없어요. 「하나 알아보기」나 「여러 개 세기」에서 부품을 눌러 담아 보세요.", style = MaterialTheme.typography.titleMedium)
+            }
+            list.items.forEach { item ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PartPicture(item.imageUrl, item.name)
+                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                            item.color?.let { ColorLabel(it) }
+                            Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("부품 번호 ${item.id}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        IconButton(onClick = { onCount(item, item.count - 1) }) {
+                            Text("−", style = MaterialTheme.typography.headlineSmall)
+                        }
+                        Text("${item.count}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { onCount(item, item.count + 1) }) {
+                            Icon(Icons.Filled.Add, contentDescription = "하나 더")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, onDone: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(20) },
+                label = { Text("목록 이름") },
+                singleLine = true,
+                modifier = Modifier.heightIn(min = 56.dp),
+            )
+        },
+        confirmButton = { TextButton(onClick = { onDone(name) }, enabled = name.isNotBlank()) { Text("확인") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("그만두기") } },
+    )
+}
