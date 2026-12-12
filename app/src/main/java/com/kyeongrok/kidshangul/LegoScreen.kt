@@ -218,6 +218,7 @@ fun LegoScreen(onBack: () -> Unit) {
                 onDelete = { lists = LegoLists.delete(context, it.id) },
                 onCount = { list, item, count -> lists = LegoLists.setCount(context, list.id, item, count) },
                 onColor = { list, item, color -> lists = LegoLists.setColor(context, list.id, item, color) },
+                onAdd = { list, item -> lists = LegoLists.add(context, list.id, listOf(item)) },
             )
             return@Column
         }

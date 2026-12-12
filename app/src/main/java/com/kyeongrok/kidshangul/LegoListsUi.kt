@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
@@ -29,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -137,7 +141,7 @@ fun AddToListSheet(
 }
 
 @Composable
-private fun CountStepper(count: Int, onChange: (Int) -> Unit) {
+internal fun CountStepper(count: Int, onChange: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("몇 개 담을까요?", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
         IconButton(onClick = { onChange(count - 1) }, enabled = count > 1) {
@@ -159,13 +163,20 @@ fun LegoListsTab(
     onDelete: (LegoList) -> Unit,
     onCount: (LegoList, LegoItem, Int) -> Unit,
     onColor: (LegoList, LegoItem, String) -> Unit,
+    onAdd: (LegoList, LegoItem) -> Unit,
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var ideas by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
     val open = lists.find { it.id == openId }
     if (open != null && ideas) {
         BackHandler { ideas = false }
         LegoIdeasView(open, onBack = { ideas = false })
+        return
+    }
+    if (open != null && searching) {
+        BackHandler { searching = false }
+        LegoPartSearchView(open, onAdd = { onAdd(open, it) }, onBack = { searching = false })
         return
     }
     if (open != null) {
@@ -181,6 +192,7 @@ fun LegoListsTab(
             onCount = { item, count -> onCount(open, item, count) },
             onColor = { item, color -> onColor(open, item, color) },
             onIdeas = { ideas = true },
+            onSearch = { searching = true },
         )
         return
     }
@@ -221,8 +233,16 @@ private fun ListDetail(
     onCount: (LegoItem, Int) -> Unit,
     onColor: (LegoItem, String) -> Unit,
     onIdeas: () -> Unit,
+    onSearch: () -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var colorFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val colorsInList = LegoColors.NAMES.filter { name -> list.items.any { it.color == name } }
+    if (colorFilter != null && colorFilter !in colorsInList) colorFilter = null
+    val shown = list.items.filter { item ->
+        (colorFilter == null || item.color == colorFilter) && LegoLists.matches(item, filter)
+    }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var recoloring by remember { mutableStateOf<LegoItem?>(null) }
     recoloring?.let { item ->
@@ -271,10 +291,42 @@ private fun ListDetail(
                     Text("이걸로 뭘 만들까?", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
                 }
             }
-            if (list.items.isEmpty()) {
-                Text("아직 담은 부품이 없어요. 「하나 알아보기」나 「여러 개 세기」에서 부품을 눌러 담아 보세요.", style = MaterialTheme.typography.titleMedium)
+            OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.Search, contentDescription = null)
+                Text("부품 찾아서 넣기", Modifier.padding(start = 8.dp))
             }
-            list.items.forEach { item ->
+            if (list.items.isEmpty()) {
+                Text("아직 담은 부품이 없어요. 「부품 찾아서 넣기」나 사진으로 알아본 부품을 눌러 담아 보세요.", style = MaterialTheme.typography.titleMedium)
+            } else {
+                OutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it.take(30) },
+                    placeholder = { Text("이 목록에서 찾기 (이름·번호·색)") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (filter.isNotEmpty()) IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.Clear, contentDescription = "지우기") }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (colorsInList.size > 1) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = colorFilter == null, onClick = { colorFilter = null }, label = { Text("모든 색") })
+                        colorsInList.forEach { name ->
+                            FilterChip(
+                                selected = colorFilter == name,
+                                onClick = { colorFilter = if (colorFilter == name) null else name },
+                                label = { ColorLabel(name) },
+                            )
+                        }
+                    }
+                }
+                if (shown.size != list.items.size) {
+                    Text("${shown.size}가지 · ${shown.sumOf { it.count }}개 보는 중", style = MaterialTheme.typography.labelLarge)
+                }
+                if (shown.isEmpty()) Text("맞는 부품이 없어요.", style = MaterialTheme.typography.titleMedium)
+            }
+            shown.forEach { item ->
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         PartPicture(item.imageUrl, item.name)
@@ -319,7 +371,7 @@ private fun NameDialog(title: String, initial: String, onDone: (String) -> Unit,
 
 /** 색 이름과 연필 표시. 누르면 색을 고른다. 색을 모르면 「색 고르기」. */
 @Composable
-private fun ColorButton(color: String?, onClick: () -> Unit) {
+internal fun ColorButton(color: String?, onClick: () -> Unit) {
     Row(
         Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 4.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -332,7 +384,7 @@ private fun ColorButton(color: String?, onClick: () -> Unit) {
 
 /** 레고 색 동그라미를 늘어놓고 하나를 고르게 한다. */
 @Composable
-private fun ColorDialog(current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun ColorDialog(current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("무슨 색이에요?") },

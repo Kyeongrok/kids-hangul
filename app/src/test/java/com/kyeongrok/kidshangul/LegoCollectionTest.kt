@@ -42,4 +42,15 @@ class LegoCollectionTest {
             LegoLists.shareText(list),
         )
     }
+
+    @Test
+    fun filterMatchesNameNumberAndColour() {
+        val red = LegoItem("3001", "Brick 2 x 4", "", "빨강", 2)
+        assertEquals(true, LegoLists.matches(red, ""))
+        assertEquals(true, LegoLists.matches(red, "2x4"))
+        assertEquals(true, LegoLists.matches(red, "brick 빨강"))
+        assertEquals(true, LegoLists.matches(red, "300"))
+        assertEquals(false, LegoLists.matches(red, "plate"))
+        assertEquals(false, LegoLists.matches(red, "brick 파랑"))
+    }
 }

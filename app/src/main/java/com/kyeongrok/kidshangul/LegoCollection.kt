@@ -71,6 +71,14 @@ object LegoLists {
         }
     }
 
+    /** 목록 안 찾기: 낱말마다 부품 이름·번호·색 중 하나에 들어 있으면 맞는다. 「2x4」는 「2 x 4」로 본다. */
+    fun matches(item: LegoItem, query: String): Boolean {
+        val words = query.lowercase().replace(Regex("""(\d)\s*[x×*]\s*(\d)"""), "$1 x $2").trim()
+        if (words.isEmpty()) return true
+        val text = "${item.name} ${item.id} ${item.color.orEmpty()}".lowercase()
+        return Regex("""\d+ x \d+|\S+""").findAll(words).all { text.contains(it.value) }
+    }
+
     /** 색을 바꾼다. 같은 부품이 그 색으로 이미 있으면 하나로 합친다. */
     fun setColor(context: Context, listId: String, item: LegoItem, color: String): List<LegoList> =
         update(context, listId) { it.copy(items = recolor(it.items, item, color)) }

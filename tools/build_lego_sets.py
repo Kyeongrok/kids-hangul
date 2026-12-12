@@ -8,8 +8,8 @@ API 키는 필요 없다. 새 세트를 반영하려면 다시 돌리고 앱을 
 
 파일 형식(줄마다 하나, 칸은 |):
     # 설명
-    C|색 번호|RGB|투명이면 1
-    P|부품 번호                         ← 나온 순서가 부품 번호표의 자리(0부터)
+    C|색 번호|RGB|투명이면 1|그 색 부품이 쓰인 수
+    P|부품 번호|들어간 세트 수|가장 흔한 색 번호|이름   ← 나온 순서가 부품 번호표의 자리(0부터)
     S|세트 번호|연도|이름|부품자리,색 번호,개수;...
 """
 import collections
@@ -71,15 +71,23 @@ def main():
     kept.sort(key=lambda s: (-int(sets[s]["year"]), s))
 
     part_slot = {}
+    set_count = collections.Counter()
+    color_use = collections.defaultdict(collections.Counter)
     for s in kept:
-        for part, _ in contents[s]:
+        for part, color in contents[s]:
             part_slot.setdefault(part, len(part_slot))
+            color_use[part][color] += contents[s][(part, color)]
+        for part in {p for p, _ in contents[s]}:
+            set_count[part] += 1
+    names = {r["part_num"]: clean(r["name"]) for r in read("parts")}
 
     lines = [f"# Rebrickable (https://rebrickable.com) 데이터, {datetime.date.today()}, 세트 {len(kept)}개"]
     for r in read("colors"):
         if int(r["id"]) >= 0:
-            lines.append(f"C|{r['id']}|{r['rgb']}|{1 if r['is_trans'] == 'True' else 0}")
-    lines += [f"P|{part}" for part in part_slot]
+            lines.append(f"C|{r['id']}|{r['rgb']}|{1 if r['is_trans'] == 'True' else 0}|{r['num_parts']}")
+    for part in part_slot:
+        common = color_use[part].most_common(1)[0][0]
+        lines.append(f"P|{part}|{set_count[part]}|{common}|{names.get(part, part)}")
     for s in kept:
         body = ";".join(f"{part_slot[p]},{c},{q}" for (p, c), q in contents[s].items())
         lines.append(f"S|{s}|{sets[s]['year']}|{clean(sets[s]['name'])}|{body}")

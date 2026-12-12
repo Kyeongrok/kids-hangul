@@ -22,6 +22,9 @@ class LegoSet(
     val pageUrl get() = "https://rebrickable.com/sets/$num/"
 }
 
+/** 부품 번호표의 한 부품. [sets]는 이 부품이 들어간 세트 수, [commonColor]는 가장 흔한 색 번호. */
+class LegoPartInfo(val num: String, val name: String, val sets: Int, val commonColor: Int)
+
 /** 추천 하나. [have]는 내 부품으로 채울 수 있는 개수. */
 data class LegoIdea(val set: LegoSet, val have: Int) {
     val missing get() = set.pieces - have
@@ -32,7 +35,53 @@ data class LegoIdea(val set: LegoSet, val have: Int) {
  * 앱에 넣어 둔 Rebrickable 세트 목록(assets/lego_sets.bin, tools/build_lego_sets.py 로 만든다).
  * [colorNames]는 Rebrickable 색 번호를 아이가 고르는 한글 색 이름으로 바꾼 것.
  */
-class LegoSetIndex(val partSlots: Map<String, Int>, val colorNames: Map<Int, String>, val sets: List<LegoSet>) {
+class LegoSetIndex(
+    val partSlots: Map<String, Int>,
+    val colorNames: Map<Int, String>,
+    val sets: List<LegoSet>,
+    val parts: List<LegoPartInfo> = emptyList(),
+    /** 한글 색 이름마다 가장 많이 쓰인 (투명이 아닌) Rebrickable 색 번호. 부품 그림을 그 색으로 고를 때 쓴다. */
+    val colorIds: Map<String, Int> = emptyMap(),
+) {
+
+    /**
+     * 부품 번호나 이름으로 찾는다. 번호는 앞부분만 맞아도 되고, 이름은 낱말이 모두 들어 있어야 한다.
+     * 「2x4 브릭」처럼 한글 낱말과 크기도 알아듣는다. 많은 세트에 들어간 흔한 부품부터 보여 준다.
+     */
+    fun search(query: String, limit: Int = 50): List<LegoPartInfo> {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) return emptyList()
+        val sizes = SIZE.findAll(q).map { it.groupValues.drop(1).filter(String::isNotEmpty).joinToString(" x ") }.toList()
+        val words = SIZE.replace(q, " ").split(' ').filter { it.isNotBlank() }.map { KOREAN_WORDS[it] ?: it }
+        val compact = q.replace(" ", "")
+        return parts.asSequence()
+            .filter { part ->
+                if (part.num.lowercase().startsWith(compact)) return@filter true
+                val name = part.name.lowercase()
+                (sizes.isNotEmpty() || words.isNotEmpty()) &&
+                    !name.startsWith("sticker") &&
+                    sizes.all { name.contains(it) } && words.all { name.contains(it) }
+            }
+            // 번호가 똑같은 것, 이름이 찾는 말과 똑같은 것(「Plate 1 x 1」), 그다음 흔한 부품 순.
+            .sortedWith(
+                compareByDescending<LegoPartInfo> { it.num.equals(compact, ignoreCase = true) }
+                    .thenByDescending { tokens(it.name.lowercase()) == (sizes + words).toSet() }
+                    .thenByDescending { it.sets }
+            )
+            .take(limit)
+            .toList()
+    }
+
+    private fun tokens(name: String): Set<String> {
+        val sizes = SIZE.findAll(name).map { it.groupValues.drop(1).filter(String::isNotEmpty).joinToString(" x ") }
+        return (sizes + SIZE.replace(name, " ").split(' ').filter { it.isNotBlank() }).toSet()
+    }
+
+    /** 부품 그림 주소. 색을 고르면 그 색, 아니면 가장 흔한 색으로 그린 그림. */
+    fun pictureUrl(part: LegoPartInfo, color: String?): String {
+        val colorId = color?.let { colorIds[it] } ?: part.commonColor
+        return "https://cdn.rebrickable.com/media/parts/ldraw/$colorId/${part.num}.png"
+    }
 
     /**
      * 내 부품이 많이 들어가는 세트부터. [matchColor]가 참이면 색까지 같아야 센다.
@@ -90,21 +139,49 @@ class LegoSetIndex(val partSlots: Map<String, Int>, val colorNames: Map<Int, Str
     private fun key(slot: Int, color: String) = slot.toLong() shl 8 or LegoColors.NAMES.indexOf(color).toLong().and(0xFF)
 
     companion object {
+        /** 「2x4」, 「2 X 4」, 「1×2×3」 같은 크기. 이름에는 「2 x 4」처럼 적혀 있다. */
+        private val SIZE = Regex("""(\d+)\s*[x×*]\s*(\d+)(?:\s*[x×*]\s*(\d+))?""")
+
+        private val KOREAN_WORDS = mapOf(
+            "브릭" to "brick", "벽돌" to "brick", "블록" to "brick", "플레이트" to "plate", "판" to "plate",
+            "타일" to "tile", "경사" to "slope", "슬로프" to "slope", "바퀴" to "wheel", "타이어" to "tire",
+            "창문" to "window", "창" to "window", "문" to "door", "아치" to "arch", "둥근" to "round", "원" to "round",
+            "경첩" to "hinge", "테크닉" to "technic", "핀" to "pin", "축" to "axle", "빔" to "beam",
+            "꽃" to "flower", "나무" to "tree", "잎" to "leaf", "미니피규어" to "minifig", "피규어" to "minifig",
+            "머리" to "head", "모자" to "hat", "다리" to "legs", "몸" to "torso", "투명" to "trans", "울타리" to "fence",
+            "사다리" to "ladder", "날개" to "wing", "기둥" to "support", "곡선" to "curved", "모서리" to "corner",
+        )
+
         fun parse(reader: BufferedReader): LegoSetIndex {
             val slots = HashMap<String, Int>()
             val colors = HashMap<Int, String>()
+            val colorUse = HashMap<String, Pair<Int, Int>>()   // 한글 색 → (색 번호, 쓰인 수)
             val sets = ArrayList<LegoSet>()
+            val parts = ArrayList<LegoPartInfo>()
             reader.forEachLine { line ->
                 when {
                     line.startsWith("C|") -> {
                         val f = line.split('|')
-                        colors[f[1].toInt()] = LegoColors.name(0xFF000000.toInt() or f[2].toInt(16))
+                        val id = f[1].toInt()
+                        val name = LegoColors.name(0xFF000000.toInt() or f[2].toInt(16))
+                        colors[id] = name
+                        val used = f.getOrNull(4)?.toIntOrNull() ?: 0
+                        if (f.getOrNull(3) != "1" && used > (colorUse[name]?.second ?: -1)) colorUse[name] = id to used
                     }
-                    line.startsWith("P|") -> slots[line.substring(2)] = slots.size
+                    line.startsWith("P|") -> {
+                        val f = line.split('|', limit = 5)
+                        slots[f[1]] = slots.size
+                        parts += LegoPartInfo(
+                            num = f[1],
+                            name = f.getOrNull(4) ?: f[1],
+                            sets = f.getOrNull(2)?.toIntOrNull() ?: 0,
+                            commonColor = f.getOrNull(3)?.toIntOrNull() ?: 0,
+                        )
+                    }
                     line.startsWith("S|") -> sets += parseSet(line)
                 }
             }
-            return LegoSetIndex(slots, colors, sets)
+            return LegoSetIndex(slots, colors, sets, parts, colorUse.mapValues { it.value.first })
         }
 
         private fun parseSet(line: String): LegoSet {

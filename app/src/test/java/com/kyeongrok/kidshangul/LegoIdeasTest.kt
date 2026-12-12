@@ -54,4 +54,19 @@ class LegoIdeasTest {
         ideas.take(5).forEach { println("IDEA ${it.set.num} ${it.set.name} ${it.have}/${it.set.pieces}") }
         assertTrue(ideas.isNotEmpty())
     }
+
+    @Test
+    fun searchesBundledPartsByNumberNameAndKoreanWords() {
+        val real = LegoSetIndex.parse(GZIPInputStream(File("src/main/assets/lego_sets.bin").inputStream()).bufferedReader())
+        assertEquals("Brick 2 x 4", real.search("3001").first().name)
+        assertEquals("3001", real.search("2x4 브릭").first().num)
+        assertEquals("3024", real.search("1 X 1 플레이트").first().num)
+        assertTrue(real.search("경사").all { it.name.contains("Slope", ignoreCase = true) })
+        assertTrue(real.search("없는부품이름").isEmpty())
+        val brick = real.search("3001").first()
+        assertEquals("https://cdn.rebrickable.com/media/parts/ldraw/4/3001.png", real.pictureUrl(brick, "빨강"))
+        listOf("2x4 브릭", "경사", "바퀴", "1x2 타일").forEach { q ->
+            println("SEARCH $q -> " + real.search(q).take(3).joinToString { "${it.num} ${it.name}" })
+        }
+    }
 }
