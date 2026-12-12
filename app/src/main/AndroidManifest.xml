@@ -23,6 +23,17 @@
             </intent-filter>
         </activity>
 
+        <!-- 레고 사진을 카메라 앱이 여기(캐시 폴더)에 저장한다. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <receiver
             android:name=".InstallResultReceiver"
             android:exported="false" />

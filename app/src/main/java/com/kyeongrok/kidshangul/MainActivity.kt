@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** 앱 안의 화면들이다. Home은 공부할 것을 고르는 첫 화면이다. */
-private enum class Screen { Home, Hangul, Numbers, Alphabet }
+private enum class Screen { Home, Hangul, Numbers, Alphabet, Lego }
 
 private class StudyEntry(val label: String, val icon: ImageVector, val target: Screen)
 
@@ -58,6 +58,7 @@ private val STUDY_ENTRIES = listOf(
     StudyEntry("한글 배우기", AppIcons.Hangul, Screen.Hangul),
     StudyEntry("숫자 공부", AppIcons.Numbers, Screen.Numbers),
     StudyEntry("알파벳", AppIcons.Alphabet, Screen.Alphabet),
+    StudyEntry("레고 찾기", AppIcons.Lego, Screen.Lego),
 )
 
 class MainActivity : ComponentActivity() {
@@ -153,6 +154,7 @@ private fun MainScreen(viewModel: MainViewModel) {
                 Screen.Hangul -> HangulScreen(onBack = home)
                 Screen.Numbers -> NumberScreen(onBack = home)
                 Screen.Alphabet -> AlphabetScreen(onBack = home)
+                Screen.Lego -> LegoScreen(onBack = home)
             }
         }
     }

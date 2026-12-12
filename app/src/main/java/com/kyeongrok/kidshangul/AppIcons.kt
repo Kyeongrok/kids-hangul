@@ -50,6 +50,15 @@ object AppIcons {
         }
     }
 
+    /** 위에 동그란 돌기 두 개가 달린 레고 브릭. */
+    val Lego: ImageVector = materialIcon("App.Lego") {
+        materialPath {
+            moveTo(2f, 10f); horizontalLineTo(22f); verticalLineTo(20f); horizontalLineTo(2f); close()
+            moveTo(5f, 6f); horizontalLineToRelative(5f); verticalLineToRelative(3f); horizontalLineTo(5f); close()
+            moveTo(14f, 6f); horizontalLineToRelative(5f); verticalLineToRelative(3f); horizontalLineToRelative(-5f); close()
+        }
+    }
+
     /** 네모난 획으로 쓴 「가」. */
     val Hangul: ImageVector = materialIcon("App.Hangul") {
         materialPath {
