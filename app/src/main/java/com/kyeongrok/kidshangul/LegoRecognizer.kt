@@ -23,6 +23,9 @@ import kotlin.math.roundToInt
 /** Brickognize가 찾은 부품 후보 하나. */
 data class LegoPart(val id: String, val name: String, val imageUrl: String, val score: Float)
 
+/** 부품 하나를 알아본 결과. color는 사진에서 가장 큰 덩어리의 색이고, 못 찾으면 null이다. */
+data class LegoGuess(val parts: List<LegoPart>, val color: String?)
+
 /** 같은 부품·같은 색끼리 묶은 한 줄. part가 null이면 무슨 부품인지 모르는 것들이다. */
 data class LegoTallyRow(val part: LegoPart?, val color: String, val count: Int)
 
@@ -66,11 +69,29 @@ object LegoRecognizer {
     }
 
     /** 부품 하나를 찍은 사진에서 가장 그럴듯한 후보부터 몇 개 돌려준다. */
-    suspend fun findParts(context: Context, uri: Uri): List<LegoPart> {
+    suspend fun findParts(context: Context, uri: Uri): LegoGuess {
         val bitmap = loadBitmap(context, uri)
-        val jpeg = toJpeg(bitmap)
-        bitmap.recycle()
-        return findParts(jpeg, 3)
+        try {
+            val color = withContext(Dispatchers.Default) {
+                segment(bitmap).maxByOrNull { it.width * it.height }?.let { LegoColors.name(it.color) }
+            }
+            return LegoGuess(findParts(toJpeg(bitmap), 3), color)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /** 줄인 사진에서 부품 자리를 찾아 원래 사진 좌표로 돌려준다. */
+    private fun segment(photo: Bitmap): List<PieceBox> {
+        val scale = min(1f, SEGMENT_SIDE.toFloat() / max(photo.width, photo.height))
+        val small = Bitmap.createScaledBitmap(photo, max(1, (photo.width * scale).roundToInt()), max(1, (photo.height * scale).roundToInt()), true)
+        val pixels = IntArray(small.width * small.height)
+        small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+        val found = LegoSegmenter.findPieces(pixels, small.width, small.height)
+        val ratioX = photo.width.toFloat() / small.width
+        val ratioY = photo.height.toFloat() / small.height
+        if (small !== photo) small.recycle()
+        return found.map { PieceBox((it.left * ratioX).toInt(), (it.top * ratioY).toInt(), (it.right * ratioX).toInt(), (it.bottom * ratioY).toInt(), it.color) }
     }
 
     /**
@@ -80,17 +101,7 @@ object LegoRecognizer {
     suspend fun countParts(context: Context, uri: Uri, onProgress: (Int, Int) -> Unit): LegoTally {
         val photo = loadBitmap(context, uri, COUNT_MAX_SIDE)
         try {
-            val pieces = withContext(Dispatchers.Default) {
-                val scale = min(1f, SEGMENT_SIDE.toFloat() / max(photo.width, photo.height))
-                val small = Bitmap.createScaledBitmap(photo, max(1, (photo.width * scale).roundToInt()), max(1, (photo.height * scale).roundToInt()), true)
-                val pixels = IntArray(small.width * small.height)
-                small.getPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
-                val found = LegoSegmenter.findPieces(pixels, small.width, small.height)
-                val ratioX = photo.width.toFloat() / small.width
-                val ratioY = photo.height.toFloat() / small.height
-                if (small !== photo) small.recycle()
-                found.map { PieceBox((it.left * ratioX).toInt(), (it.top * ratioY).toInt(), (it.right * ratioX).toInt(), (it.bottom * ratioY).toInt(), it.color) }
-            }
+            val pieces = withContext(Dispatchers.Default) { segment(photo) }
             if (pieces.isEmpty()) return LegoTally(emptyList(), emptyList())
 
             var done = 0
