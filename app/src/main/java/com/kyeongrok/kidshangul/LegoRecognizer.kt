@@ -214,12 +214,16 @@ object LegoRecognizer {
     }
 
     /** 부품 그림을 받는다. 받지 못하면 그림 없이 이름만 보여 준다. */
-    suspend fun loadPicture(url: String): Bitmap? = withContext(Dispatchers.IO) {
+    /** 그림을 받아 온다. [maxSide]를 주면 긴 변이 그보다 크지 않게 줄인다. */
+    suspend fun loadPicture(url: String, maxSide: Int = 0): Bitmap? = withContext(Dispatchers.IO) {
         runCatching {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
-            connection.inputStream.use { BitmapFactory.decodeStream(it) }
+            val bitmap = connection.inputStream.use { BitmapFactory.decodeStream(it) }
+            val side = maxOf(bitmap.width, bitmap.height)
+            if (maxSide <= 0 || side <= maxSide) bitmap
+            else Bitmap.createScaledBitmap(bitmap, bitmap.width * maxSide / side, bitmap.height * maxSide / side, true)
         }.getOrNull()
     }
 }

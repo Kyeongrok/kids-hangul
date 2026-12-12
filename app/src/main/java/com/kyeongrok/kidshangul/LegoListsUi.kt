@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Share
@@ -160,7 +161,13 @@ fun LegoListsTab(
     onColor: (LegoList, LegoItem, String) -> Unit,
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var ideas by rememberSaveable { mutableStateOf(false) }
     val open = lists.find { it.id == openId }
+    if (open != null && ideas) {
+        BackHandler { ideas = false }
+        LegoIdeasView(open, onBack = { ideas = false })
+        return
+    }
     if (open != null) {
         BackHandler { openId = null }
         ListDetail(
@@ -173,6 +180,7 @@ fun LegoListsTab(
             },
             onCount = { item, count -> onCount(open, item, count) },
             onColor = { item, color -> onColor(open, item, color) },
+            onIdeas = { ideas = true },
         )
         return
     }
@@ -212,6 +220,7 @@ private fun ListDetail(
     onDelete: () -> Unit,
     onCount: (LegoItem, Int) -> Unit,
     onColor: (LegoItem, String) -> Unit,
+    onIdeas: () -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
@@ -256,6 +265,12 @@ private fun ListDetail(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (list.items.isNotEmpty()) {
+                Button(onClick = onIdeas, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Build, contentDescription = null)
+                    Text("이걸로 뭘 만들까?", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                }
+            }
             if (list.items.isEmpty()) {
                 Text("아직 담은 부품이 없어요. 「하나 알아보기」나 「여러 개 세기」에서 부품을 눌러 담아 보세요.", style = MaterialTheme.typography.titleMedium)
             }
