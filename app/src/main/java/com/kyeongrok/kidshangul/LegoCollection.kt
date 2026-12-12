@@ -61,6 +61,26 @@ object LegoLists {
             list.copy(items = list.items.mapNotNull { if (it.sameKind(item)) it.copy(count = count).takeIf { count > 0 } else it })
         }
 
+    /** 색을 바꾼다. 같은 부품이 그 색으로 이미 있으면 하나로 합친다. */
+    fun setColor(context: Context, listId: String, item: LegoItem, color: String): List<LegoList> =
+        update(context, listId) { it.copy(items = recolor(it.items, item, color)) }
+
+    fun recolor(items: List<LegoItem>, item: LegoItem, color: String): List<LegoItem> {
+        val index = items.indexOfFirst { it.sameKind(item) }
+        if (index < 0) return items
+        val changed = items[index].copy(color = color)
+        val same = items.indexOfFirst { it.sameKind(changed) }
+        if (same == index) return items
+        val result = items.toMutableList()
+        if (same >= 0) {
+            result[same] = result[same].copy(count = result[same].count + changed.count)
+            result.removeAt(index)
+        } else {
+            result[index] = changed
+        }
+        return result
+    }
+
     /** 이미 있는 부품·색이면 개수만 늘리고, 처음 보는 것은 맨 앞에 넣는다. */
     fun merge(items: List<LegoItem>, additions: List<LegoItem>): List<LegoItem> {
         val result = items.toMutableList()

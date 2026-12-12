@@ -1,7 +1,10 @@
 package com.kyeongrok.kidshangul
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -36,10 +40,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -58,10 +65,13 @@ fun AddToListSheet(
 ) {
     val single = items.singleOrNull()
     var count by rememberSaveable { mutableIntStateOf(single?.count ?: 0) }
+    var color by rememberSaveable { mutableStateOf(single?.color) }
+    var pickingColor by rememberSaveable { mutableStateOf(false) }
+    if (pickingColor) ColorDialog(color, onPick = { color = it; pickingColor = false }, onDismiss = { pickingColor = false })
     // 목록이 하나도 없으면 처음부터 새 목록 이름을 받는다.
     var creating by rememberSaveable { mutableStateOf(lists.isEmpty()) }
     var newName by rememberSaveable { mutableStateOf(if (lists.isEmpty()) LegoLists.FIRST_LIST_NAME else "") }
-    val toAdd = { if (single != null) listOf(single.copy(count = count)) else items }
+    val toAdd = { if (single != null) listOf(single.copy(count = count, color = color)) else items }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
@@ -73,7 +83,7 @@ fun AddToListSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PartPicture(single.imageUrl, single.name)
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        single.color?.let { ColorLabel(it) }
+                        ColorButton(color, onClick = { pickingColor = true })
                         Text(single.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("부품 번호 ${single.id}", style = MaterialTheme.typography.bodyMedium)
                     }
@@ -144,6 +154,7 @@ fun LegoListsTab(
     onRename: (LegoList, String) -> Unit,
     onDelete: (LegoList) -> Unit,
     onCount: (LegoList, LegoItem, Int) -> Unit,
+    onColor: (LegoList, LegoItem, String) -> Unit,
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     val open = lists.find { it.id == openId }
@@ -158,6 +169,7 @@ fun LegoListsTab(
                 openId = null
             },
             onCount = { item, count -> onCount(open, item, count) },
+            onColor = { item, color -> onColor(open, item, color) },
         )
         return
     }
@@ -196,9 +208,14 @@ private fun ListDetail(
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
     onCount: (LegoItem, Int) -> Unit,
+    onColor: (LegoItem, String) -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
+    var recoloring by remember { mutableStateOf<LegoItem?>(null) }
+    recoloring?.let { item ->
+        ColorDialog(item.color, onPick = { onColor(item, it); recoloring = null }, onDismiss = { recoloring = null })
+    }
     if (renaming) NameDialog("이름 바꾸기", list.name, onDone = { onRename(it); renaming = false }, onDismiss = { renaming = false })
     if (deleting) {
         AlertDialog(
@@ -233,7 +250,7 @@ private fun ListDetail(
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         PartPicture(item.imageUrl, item.name)
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            item.color?.let { ColorLabel(it) }
+                            ColorButton(item.color, onClick = { recoloring = item })
                             Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("부품 번호 ${item.id}", style = MaterialTheme.typography.bodyMedium)
                         }
@@ -267,6 +284,60 @@ private fun NameDialog(title: String, initial: String, onDone: (String) -> Unit,
             )
         },
         confirmButton = { TextButton(onClick = { onDone(name) }, enabled = name.isNotBlank()) { Text("확인") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("그만두기") } },
+    )
+}
+
+/** 색 이름과 연필 표시. 누르면 색을 고른다. 색을 모르면 「색 고르기」. */
+@Composable
+private fun ColorButton(color: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(vertical = 4.dp, horizontal = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (color != null) ColorLabel(color)
+        else Text("색 고르기", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Filled.Edit, contentDescription = "색 바꾸기", Modifier.padding(start = 4.dp).size(16.dp))
+    }
+}
+
+/** 레고 색 동그라미를 늘어놓고 하나를 고르게 한다. */
+@Composable
+private fun ColorDialog(current: String?, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("무슨 색이에요?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LegoColors.NAMES.chunked(4).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { name ->
+                            val chosen = name == current
+                            Column(
+                                Modifier.weight(1f).clip(MaterialTheme.shapes.small).clickable { onPick(name) }.padding(4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape).background(Color(LegoColors.swatch(name)))
+                                        .border(
+                                            if (chosen) 3.dp else 1.dp,
+                                            if (chosen) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.25f),
+                                            CircleShape,
+                                        )
+                                )
+                                Text(
+                                    name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (chosen) FontWeight.Bold else null,
+                                )
+                            }
+                        }
+                        repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("그만두기") } },
     )
 }
