@@ -24,12 +24,39 @@ class LegoSegmenterTest {
         assertEquals(listOf("빨강", "빨강", "파랑"), pieces.map { LegoColors.name(it.color) }.sorted())
     }
 
+    /** 실제 그림자처럼 가장자리로 갈수록 바닥색으로 흐려지는 회색 얼룩. */
+    private fun softShadow(pixels: IntArray, width: Int, cx: Int, cy: Int, radius: Int) {
+        for (y in cy - radius..cy + radius) for (x in cx - radius..cx + radius) {
+            val d = kotlin.math.sqrt(((x - cx) * (x - cx) + (y - cy) * (y - cy)).toDouble()) / radius
+            if (d > 1) continue
+            val v = (0xC8 + (0xF4 - 0xC8) * d).toInt()
+            pixels[y * width + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+        }
+    }
+
     @Test
-    fun ignoresGreyShadowAndSpecks() {
-        val shadow = 0xFFC8C8C6.toInt()
+    fun ignoresSoftShadowAndSpecks() {
         val speck = 0xFF202020.toInt()
-        val pixels = image(200, 120, intArrayOf(30, 30, 90, 80) to shadow, intArrayOf(150, 50, 152, 52) to speck)
+        val pixels = image(200, 120, intArrayOf(150, 50, 152, 52) to speck)
+        softShadow(pixels, 200, 60, 60, 35)
         assertEquals(0, LegoSegmenter.findPieces(pixels, 200, 120).size)
+    }
+
+    @Test
+    fun findsWhiteAndGreyBricksOnWhitePaper() {
+        val top = 0xFFFAFAFA.toInt()
+        val side = 0xFFD2D2D0.toInt()
+        val red = 0xFFC91A09.toInt()
+        val grey = 0xFFA0A5A9.toInt()
+        // 위에서 비스듬히 본 흰 브릭: 밝은 윗면 아래로 조금 어두운 옆면.
+        val pixels = image(
+            200, 120,
+            intArrayOf(30, 30, 90, 60) to top, intArrayOf(30, 60, 90, 72) to side,
+            intArrayOf(130, 40, 170, 70) to red, intArrayOf(110, 85, 150, 110) to grey,
+        )
+        val pieces = LegoSegmenter.findPieces(pixels, 200, 120)
+        assertEquals(3, pieces.size)
+        assertEquals(listOf("빨강", "하양", "회색"), pieces.map { LegoColors.name(it.color) }.sorted())
     }
 
     @Test
