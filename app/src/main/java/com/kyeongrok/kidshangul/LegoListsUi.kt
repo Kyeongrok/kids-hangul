@@ -1,5 +1,6 @@
 package com.kyeongrok.kidshangul
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
@@ -47,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -235,6 +238,17 @@ private fun ListDetail(
                 Text(list.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${list.items.size}가지 · 모두 ${list.total}개", style = MaterialTheme.typography.bodyMedium)
             }
+            val context = LocalContext.current
+            IconButton(
+                onClick = {
+                    val send = Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, list.name)
+                        .putExtra(Intent.EXTRA_TEXT, LegoLists.shareText(list))
+                    context.startActivity(Intent.createChooser(send, "부품 번호 보내기"))
+                },
+                enabled = list.items.isNotEmpty(),
+            ) { Icon(Icons.Filled.Share, contentDescription = "부품 번호 보내기") }
             IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, contentDescription = "이름 바꾸기") }
             IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, contentDescription = "목록 지우기") }
         }

@@ -61,6 +61,16 @@ object LegoLists {
             list.copy(items = list.items.mapNotNull { if (it.sameKind(item)) it.copy(count = count).takeIf { count > 0 } else it })
         }
 
+    /** 다른 앱으로 보낼 글. 한 줄에 부품 하나: 「부품 번호  이름 · 색 · 개수」. */
+    fun shareText(list: LegoList): String = buildString {
+        append("${list.name} (${list.items.size}가지 · 모두 ${list.total}개)")
+        list.items.forEach { item ->
+            append("\n${item.id}  ${item.name}")
+            item.color?.let { append(" · $it") }
+            append(" · ${item.count}개")
+        }
+    }
+
     /** 색을 바꾼다. 같은 부품이 그 색으로 이미 있으면 하나로 합친다. */
     fun setColor(context: Context, listId: String, item: LegoItem, color: String): List<LegoList> =
         update(context, listId) { it.copy(items = recolor(it.items, item, color)) }

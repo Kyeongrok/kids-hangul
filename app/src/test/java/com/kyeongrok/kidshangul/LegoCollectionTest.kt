@@ -30,4 +30,16 @@ class LegoCollectionTest {
         assertEquals(listOf(red, blue, plate.copy(color = "하양")), LegoLists.recolor(items, plate, "하양"))
         assertEquals(items, LegoLists.recolor(items, red, "빨강"))
     }
+
+    @Test
+    fun shareTextListsPartNumbers() {
+        val list = LegoList(
+            "L1", "내 레고",
+            listOf(LegoItem("3001", "Brick 2 x 4", "", "빨강", 2), LegoItem("3024", "Plate 1 x 1", "", null, 1)),
+        )
+        assertEquals(
+            "내 레고 (2가지 · 모두 3개)\n3001  Brick 2 x 4 · 빨강 · 2개\n3024  Plate 1 x 1 · 1개",
+            LegoLists.shareText(list),
+        )
+    }
 }
