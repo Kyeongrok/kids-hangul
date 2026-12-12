@@ -116,6 +116,9 @@ class InstallResultReceiver : BroadcastReceiver() {
             @Suppress("DEPRECATION")
             val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
             context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            // 확인 창에서 취소했거나 설치 허락을 받으러 나간 경우다. 다시 누르면 된다.
+            Toast.makeText(context, "설치를 멈췄어요. 「새 버전 설치」를 다시 눌러 주세요.", Toast.LENGTH_LONG).show()
         } else if (status != PackageInstaller.STATUS_SUCCESS) {
             val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
             Toast.makeText(context, "설치하지 못했습니다: $message", Toast.LENGTH_LONG).show()

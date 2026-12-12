@@ -1,7 +1,10 @@
 package com.kyeongrok.kidshangul
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -47,6 +50,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** 앱 안의 화면들이다. Home은 공부할 것을 고르는 첫 화면이다. */
@@ -104,17 +109,48 @@ private fun MainScreen(viewModel: MainViewModel) {
         }
     }
 
+    // 이 앱이 APK를 설치해도 되는지 먼저 확인한다. 설치 중에 허락을 받으러 설정에 가면 Android가 그 설치를 버리기 때문이다.
+    var askInstallPermission by rememberSaveable { mutableStateOf(false) }
+    var installAfterPermission by rememberSaveable { mutableStateOf(false) }
+    val install = {
+        if (context.packageManager.canRequestPackageInstalls()) viewModel.installUpdate() else askInstallPermission = true
+    }
+    // 설정에서 허락하고 돌아오면 바로 설치를 시작한다.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (installAfterPermission && context.packageManager.canRequestPackageInstalls()) {
+            installAfterPermission = false
+            viewModel.installUpdate()
+        }
+    }
+    if (askInstallPermission) {
+        AlertDialog(
+            onDismissRequest = { askInstallPermission = false },
+            title = { Text("설치 허락이 필요해요") },
+            text = { Text("새 버전을 설치하려면 이 앱에 앱 설치를 허락해야 해요. 설정에서 「이 출처 허용」을 켜고 뒤로 돌아오면 바로 설치를 시작해요.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    askInstallPermission = false
+                    installAfterPermission = true
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                    )
+                }) { Text("설정 열기") }
+            },
+            dismissButton = { TextButton(onClick = { askInstallPermission = false }) { Text("나중에") } },
+        )
+    }
+
     if (settingsOpen) SettingsDialog(viewModel, onCheckUpdate = checkUpdate, onDismiss = { settingsOpen = false })
 
     update?.takeIf { !updateAsked }?.let { release ->
         AlertDialog(
             onDismissRequest = { updateAsked = true },
             title = { Text("새 버전") },
-            text = { Text("새 버전 ${release.version}이 나왔습니다. 받아서 설치할까요?") },
+            text = { Text("새 버전 ${release.version}이 나왔습니다. 받아서 설치할까요?\n설치가 끝나면 앱이 닫히니 다시 열어 주세요.") },
             confirmButton = {
                 TextButton(onClick = {
                     updateAsked = true
-                    viewModel.installUpdate()
+                    install()
                 }) { Text("설치") }
             },
             dismissButton = { TextButton(onClick = { updateAsked = true }) { Text("나중에") } },
@@ -142,7 +178,7 @@ private fun MainScreen(viewModel: MainViewModel) {
             updateProgress?.let { progress ->
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             } ?: update?.takeIf { screen == Screen.Home }?.let { release ->
-                TextButton(onClick = viewModel::installUpdate, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { install() }, modifier = Modifier.fillMaxWidth()) {
                     Text("새 버전 ${release.version} 설치")
                 }
             }

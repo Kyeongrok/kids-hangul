@@ -71,10 +71,10 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 
-/** 부품 하나를 알아보기, 펼쳐 놓은 여러 개를 세기. */
+/** 펼쳐 놓은 여러 개를 세기, 부품 하나를 알아보기, 담아 둔 목록. */
 private enum class LegoMode(val label: String, val guide: String) {
-    One("하나 알아보기", "레고 부품 하나를 가까이 찍으면 어떤 부품인지 알려 줘요."),
     Many("여러 개 세기", "하얀 종이 위에 부품을 서로 떨어뜨려 펼쳐 놓고 위에서 찍으면 어떤 부품이 몇 개인지 세어 줘요."),
+    One("하나 알아보기", "레고 부품 하나를 가까이 찍으면 어떤 부품인지 알려 줘요."),
     Collection("목록", "알아본 부품을 담아 두는 곳이에요."),
 }
 
@@ -95,7 +95,8 @@ fun LegoScreen(onBack: () -> Unit) {
     var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var photoUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var result by remember { mutableStateOf<LegoResult?>(null) }
-    var mode by rememberSaveable { mutableStateOf(LegoMode.One) }
+    // 가진 부품 목록을 만드는 데는 여러 개를 한 번에 세는 쪽이 편해서 이것부터 연다.
+    var mode by rememberSaveable { mutableStateOf(LegoMode.Many) }
     val busy = result is LegoResult.Loading
     var lists by remember { mutableStateOf(LegoLists.load(context)) }
     // 목록에 담으려고 고른 부품들. null이 아니면 「목록에 추가」 창을 띄운다.
