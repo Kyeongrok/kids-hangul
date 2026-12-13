@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>도면</title>
   <style>
+    /* hidden 속성은 display 를 준 요소에서도 늘 숨긴다 */
+    [hidden] { display: none !important; }
     html, body { margin: 0; height: 100%; overflow: hidden; background: #dde5ee; font-family: sans-serif; -webkit-user-select: none; user-select: none; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: #666; font-size: 18px; pointer-events: none; padding: 24px; line-height: 1.7; }
