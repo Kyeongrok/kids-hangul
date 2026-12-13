@@ -1,0 +1,12 @@
+{
+  "name": "kids-hangul-ldraw-viewer",
+  "private": true,
+  "description": "「내 도면」 3D 뷰어(three.js + LDrawLoader). 결과는 app/src/main/assets/ldraw-viewer 로 나간다.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

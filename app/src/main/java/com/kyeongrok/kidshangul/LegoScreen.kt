@@ -80,7 +80,10 @@ private enum class LegoMode(val label: String, val guide: String) {
     Collection("내 레고", "알아본 부품을 담아 두는 곳이에요."),
     Many("여러 개 세기", "하얀 종이 위에 부품을 서로 떨어뜨려 펼쳐 놓고 위에서 찍으면 어떤 부품이 몇 개인지 세어 줘요."),
     One("하나 알아보기", "레고 부품 하나를 가까이 찍으면 어떤 부품인지 알려 줘요."),
+    Designs("내 도면", "컴퓨터에서 만든 레고 도면을 3D로 봐요."),
 }
+
+private val PHOTO_MODES = setOf(LegoMode.Many, LegoMode.One)
 
 private sealed interface LegoResult {
     /** done/total은 여러 개를 셀 때 몇 개째 알아보는지다. */
@@ -102,6 +105,8 @@ fun LegoScreen(onBack: () -> Unit) {
     // 목록 보기가 주된 일이라 목록부터 연다. 사진으로 알아보기는 위 「📷 알아보기」 메뉴에서 연다.
     var mode by rememberSaveable { mutableStateOf(LegoMode.Collection) }
     var menuOpen by remember { mutableStateOf(false) }
+    // 「내 도면」에서 3D로 펼쳐 둔 도면.
+    var openDesign by rememberSaveable { mutableStateOf<String?>(null) }
     val busy = result is LegoResult.Loading
     var lists by remember { mutableStateOf(LegoLists.load(context)) }
     // 목록에 담으려고 고른 부품들. null이 아니면 「목록에 추가」 창을 띄운다.
@@ -154,7 +159,7 @@ fun LegoScreen(onBack: () -> Unit) {
                         say(if (guess.parts.isEmpty()) "잘 모르겠어요. 부품 하나만 가까이 찍어 볼까요?" else "찾았어요! ${guess.parts.first().id}번 부품이에요.")
                         LegoResult.Parts(guess)
                     }
-                    LegoMode.Many, LegoMode.Collection -> {
+                    LegoMode.Many, LegoMode.Collection, LegoMode.Designs -> {
                         val tally = LegoRecognizer.countParts(context, uri) { done, total -> result = LegoResult.Loading(done, total) }
                         say(spokenTally(tally))
                         LegoResult.Tally(tally)
@@ -191,7 +196,7 @@ fun LegoScreen(onBack: () -> Unit) {
     fun switchTo(entry: LegoMode) {
         if (mode == entry || busy) return
         // 하나·여러 개를 바꾸면 앞의 결과는 다른 방식의 것이라 지운다. 목록을 보고 돌아오면 그대로 둔다.
-        if (entry != LegoMode.Collection && mode != LegoMode.Collection) result = null
+        if (entry in PHOTO_MODES && mode in PHOTO_MODES) result = null
         mode = entry
     }
     // 알아보기 화면에서 뒤로 가면 목록으로 돌아온다.
@@ -199,15 +204,27 @@ fun LegoScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (mode == LegoMode.Collection) onBack() else switchTo(LegoMode.Collection) }) {
+            IconButton(onClick = {
+                when {
+                    mode == LegoMode.Collection -> onBack()
+                    mode == LegoMode.Designs && openDesign != null -> openDesign = null
+                    else -> switchTo(LegoMode.Collection)
+                }
+            }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (mode == LegoMode.Collection) "뒤로" else "내 레고로")
             }
             Text(
-                if (mode == LegoMode.Collection) "내 레고" else "부품 알아보기",
+                when (mode) {
+                    LegoMode.Collection -> "내 레고"
+                    LegoMode.Designs -> openDesign?.let { id -> LegoDesigns.load(context).firstOrNull { it.id == id }?.name } ?: "내 도면"
+                    else -> "부품 알아보기"
+                },
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
             )
             if (mode == LegoMode.Collection) {
+                FilledTonalButton(onClick = { switchTo(LegoMode.Designs) }, modifier = Modifier.padding(end = 6.dp)) { Text("🏗 도면") }
                 Box {
                     FilledTonalButton(onClick = { menuOpen = true }) { Text("📷 알아보기") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -228,6 +245,10 @@ fun LegoScreen(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+        if (mode == LegoMode.Designs) {
+            LegoDesignsTab(openDesign, onOpen = { openDesign = it })
+            return@Column
         }
         if (mode != LegoMode.Collection) {
             Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
