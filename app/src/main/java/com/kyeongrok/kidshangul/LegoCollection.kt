@@ -46,6 +46,16 @@ object LegoLists {
         return list to lists
     }
 
+    /** 이름이 [name]인 목록의 부품을 [items]로 바꾼다. 없으면 맨 앞에 만든다. 그 목록 id 와 바뀐 전체를 돌려준다. */
+    fun replace(context: Context, name: String, items: List<LegoItem>): Pair<String, List<LegoList>> {
+        val lists = load(context)
+        val existing = lists.find { it.name == name }
+        val result = if (existing != null) lists.map { if (it.id == existing.id) it.copy(items = items) else it }
+        else listOf(LegoList(newId(), name, items)) + lists
+        save(context, result)
+        return (existing?.id ?: result.first().id) to result
+    }
+
     fun rename(context: Context, listId: String, name: String): List<LegoList> =
         update(context, listId) { it.copy(name = name.trim().ifEmpty { it.name }) }
 
