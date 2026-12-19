@@ -164,8 +164,6 @@ fun LegoListsTab(
     onCount: (LegoList, LegoItem, Int) -> Unit,
     onColor: (LegoList, LegoItem, String) -> Unit,
     onAdd: (LegoList, LegoItem) -> Unit,
-    /** 컴퓨터에서 받은 부품을 목록에 담고 그 목록 id 를 돌려준다. */
-    onFromComputer: (List<LegoItem>) -> String,
 ) {
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var ideas by rememberSaveable { mutableStateOf(false) }
@@ -200,15 +198,7 @@ fun LegoListsTab(
     }
 
     var naming by rememberSaveable { mutableStateOf(false) }
-    var fromComputer by rememberSaveable { mutableStateOf(false) }
     if (naming) NameDialog("새 목록", "", onDone = { onCreate(it); naming = false }, onDismiss = { naming = false })
-    if (fromComputer) FromComputerDialog(
-        onReceived = { items ->
-            fromComputer = false
-            openId = onFromComputer(items)
-        },
-        onDismiss = { fromComputer = false },
-    )
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -216,9 +206,6 @@ fun LegoListsTab(
         OutlinedButton(onClick = { naming = true }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Add, contentDescription = null)
             Text("새 목록 만들기", Modifier.padding(start = 8.dp))
-        }
-        OutlinedButton(onClick = { fromComputer = true }, modifier = Modifier.fillMaxWidth()) {
-            Text("💻 컴퓨터에서 받기")
         }
         if (lists.isEmpty()) {
             Text("아직 목록이 없어요. 「새 목록 만들기」로 목록을 만들어 부품을 찾아 넣거나, 위 「📷 알아보기」로 사진을 찍어 알아본 부품을 담아 보세요.", style = MaterialTheme.typography.titleMedium)
@@ -258,6 +245,8 @@ private fun ListDetail(
     }
     var deleting by rememberSaveable { mutableStateOf(false) }
     var recoloring by remember { mutableStateOf<LegoItem?>(null) }
+    var sending by rememberSaveable { mutableStateOf(false) }
+    if (sending) SendListDialog(list, onDismiss = { sending = false })
     recoloring?.let { item ->
         ColorDialog(item.color, onPick = { onColor(item, it); recoloring = null }, onDismiss = { recoloring = null })
     }
@@ -302,6 +291,11 @@ private fun ListDetail(
                 Button(onClick = onIdeas, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Build, contentDescription = null)
                     Text("이걸로 뭘 만들까?", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (list.items.isNotEmpty()) {
+                OutlinedButton(onClick = { sending = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("💻 컴퓨터로 보내기")
                 }
             }
             OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth()) {

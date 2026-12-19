@@ -266,12 +266,6 @@ fun LegoScreen(onBack: () -> Unit) {
                 onCount = { list, item, count -> lists = LegoLists.setCount(context, list.id, item, count) },
                 onColor = { list, item, color -> lists = LegoLists.setColor(context, list.id, item, color) },
                 onAdd = { list, item -> lists = LegoLists.add(context, list.id, listOf(item)) },
-                onFromComputer = { items ->
-                    val (id, changed) = LegoLists.replace(context, LegoFromComputer.LIST_NAME, items)
-                    lists = changed
-                    Toast.makeText(context, "컴퓨터에서 ${items.size}가지 · ${items.sumOf { it.count }}개를 받았어요", Toast.LENGTH_SHORT).show()
-                    id
-                },
             )
             return@Column
         }

@@ -26,6 +26,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +62,7 @@ fun LegoDesignsTab(openId: String?, onOpen: (String?) -> Unit) {
     var importing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<LegoDesign?>(null) }
+    var receiving by remember { mutableStateOf(false) }
 
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -87,6 +89,14 @@ fun LegoDesignsTab(openId: String?, onOpen: (String?) -> Unit) {
         return
     }
 
+    if (receiving) ReceiveDesignDialog(
+        onImported = {
+            designs = it
+            receiving = false
+        },
+        onDismiss = { receiving = false },
+    )
+
     deleting?.let { design ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -108,8 +118,11 @@ fun LegoDesignsTab(openId: String?, onOpen: (String?) -> Unit) {
     ) {
         Text("컴퓨터의 「레고 추천」에서 만든 도면을 3D로 돌려 보고, 한 단계씩 따라 만들어요.", style = MaterialTheme.typography.bodyLarge)
         // 컴퓨터에 있는 octet-stream·text 등 어떤 형식으로 올지 몰라 모든 파일을 보여 준다.
-        Button(onClick = { pickFile.launch(arrayOf("*/*")) }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
-            Text("📂 도면 불러오기")
+        Button(onClick = { receiving = true }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
+            Text("💻 컴퓨터에서 받기")
+        }
+        OutlinedButton(onClick = { pickFile.launch(arrayOf("*/*")) }, enabled = !importing, modifier = Modifier.fillMaxWidth()) {
+            Text("📂 파일에서 불러오기")
         }
         if (importing) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -120,7 +133,7 @@ fun LegoDesignsTab(openId: String?, onOpen: (String?) -> Unit) {
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium) }
         if (designs.isEmpty() && !importing) {
             Text(
-                "아직 도면이 없어요.\n컴퓨터에서 「휴대폰용 도면 저장」으로 .mpd 파일을 만들어 휴대폰으로 보낸 뒤(카카오톡·구글 드라이브 등) 여기서 불러오세요.",
+                "아직 도면이 없어요.\n컴퓨터의 「레고 추천」에서 「📱 휴대폰 연결」을 켜고 「💻 컴퓨터에서 받기」를 누르세요. 「휴대폰용 도면 저장」으로 만든 .mpd 파일을 카카오톡·구글 드라이브 등으로 받아 「📂 파일에서 불러오기」로 열어도 돼요.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

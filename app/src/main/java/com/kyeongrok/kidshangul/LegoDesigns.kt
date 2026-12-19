@@ -53,12 +53,16 @@ object LegoDesigns {
         if (size > MAX_BYTES) throw IllegalStateException("파일이 너무 커요. 레고 도면이 맞나요?")
         val text = resolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
             ?: throw IllegalStateException("파일을 열지 못했어요.")
+        return importText(context, text, displayName?.substringBeforeLast('.'))
+    }
 
+    /** 도면 글을 맨 앞에 넣는다. [fallbackName]은 도면 안에 이름이 없을 때. 도면이 아니면 IllegalStateException. */
+    fun importText(context: Context, text: String, fallbackName: String?): List<LegoDesign> {
         val parsed = parse(text)
         if (parsed.parts == 0) throw IllegalStateException("레고 도면이 아니에요. 컴퓨터에서 만든 .mpd 파일을 골라 주세요.")
         if (!parsed.packed) throw IllegalStateException("부품이 담긴 도면이 아니에요.\n컴퓨터의 「레고 추천」에서 「휴대폰용 도면 저장」으로 만든 .mpd 파일을 골라 주세요.")
 
-        val name = parsed.name ?: displayName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: "레고 도면"
+        val name = parsed.name ?: fallbackName?.takeIf { it.isNotBlank() } ?: "레고 도면"
         val design = LegoDesign(UUID.randomUUID().toString(), name.take(40), parsed.parts, System.currentTimeMillis())
         file(context, design).writeText(text)
         return (listOf(design) + load(context)).also { save(context, it) }
