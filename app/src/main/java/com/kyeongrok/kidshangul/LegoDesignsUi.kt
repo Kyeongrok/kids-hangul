@@ -159,7 +159,7 @@ fun LegoDesignsTab(openId: String?, onOpen: (String?) -> Unit) {
 /** 도면 3D 화면. three.js 뷰어(assets/ldraw-viewer)에 Android.model() 로 도면을 넘긴다. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun DesignViewer(design: LegoDesign) {
+internal fun DesignViewer(design: LegoDesign) {
     val context = LocalContext.current
     val text by produceState<String?>(null, design.id) {
         value = withContext(Dispatchers.IO) { LegoDesigns.read(context, design) } ?: ""

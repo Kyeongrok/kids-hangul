@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
  * [onConnect]가 IllegalStateException 을 던지면 그 말을 보여 주고, 아니면 끝난 것이다.
  */
 @Composable
-private fun ComputerDialog(
+internal fun ComputerDialog(
     title: String,
     intro: String,
     busyText: String,

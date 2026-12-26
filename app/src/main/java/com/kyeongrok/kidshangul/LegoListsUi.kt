@@ -168,10 +168,16 @@ fun LegoListsTab(
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var ideas by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
+    var asking by rememberSaveable { mutableStateOf(false) }
     val open = lists.find { it.id == openId }
     if (open != null && ideas) {
         BackHandler { ideas = false }
         LegoIdeasView(open, onBack = { ideas = false })
+        return
+    }
+    if (open != null && asking) {
+        BackHandler { asking = false }
+        LegoClaudeView(open, onBack = { asking = false })
         return
     }
     if (open != null && searching) {
@@ -192,6 +198,7 @@ fun LegoListsTab(
             onCount = { item, count -> onCount(open, item, count) },
             onColor = { item, color -> onColor(open, item, color) },
             onIdeas = { ideas = true },
+            onAsk = { asking = true },
             onSearch = { searching = true },
         )
         return
@@ -233,6 +240,7 @@ private fun ListDetail(
     onCount: (LegoItem, Int) -> Unit,
     onColor: (LegoItem, String) -> Unit,
     onIdeas: () -> Unit,
+    onAsk: () -> Unit,
     onSearch: () -> Unit,
 ) {
     var renaming by rememberSaveable { mutableStateOf(false) }
@@ -291,6 +299,11 @@ private fun ListDetail(
                 Button(onClick = onIdeas, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Build, contentDescription = null)
                     Text("이걸로 뭘 만들까?", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            if (list.items.isNotEmpty()) {
+                Button(onClick = onAsk, modifier = Modifier.fillMaxWidth()) {
+                    Text("✨ Claude에게 부탁하기", style = MaterialTheme.typography.titleMedium)
                 }
             }
             if (list.items.isNotEmpty()) {
